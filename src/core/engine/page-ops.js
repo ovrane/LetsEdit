@@ -26,6 +26,7 @@ import { PageNumbersOps } from './operations/pagenumbers-ops.js';
 import { FlattenOps } from './operations/flatten-ops.js';
 import { RedactOps } from './operations/redact-ops.js';
 import { GrayscaleOps } from './operations/grayscale-ops.js';
+import { AnnotationOps } from './operations/annotation-ops.js';
 import { DeskewOps } from './operations/deskew-ops.js';
 import { PdfToImageOps } from './operations/pdf-to-image-ops.js';
 import { ImageToPdfOps } from './operations/image-to-pdf-ops.js';
@@ -55,11 +56,13 @@ export class PageOperations {
 
   // Split & Extract
   static splitPdf(...args) { return SplitOps.splitPdf(...args); }
+  static extractPages(...args) { return SplitOps.extractPages(...args); }
   static splitBySize(...args) { return SplitOps.splitBySize(...args); }
   static splitByBookmarks(...args) { return SplitOps.splitByBookmarks(...args); }
   static splitByText(...args) { return SplitOps.splitByText(...args); }
   static splitEveryN(...args) { return SplitOps.splitEveryN(...args); }
   static splitInHalf(...args) { return SplitOps.splitInHalf(...args); }
+  static mixDocuments(...args) { return SplitOps.mixDocuments(...args); }
   static alternateMix(...args) { return SplitOps.alternateMix(...args); }
 
   // Geometry & Imposition
@@ -76,6 +79,7 @@ export class PageOperations {
   static detectDeskewAngle(...args) { return GeometryOps.detectDeskewAngle(...args); }
   static detectSkewAngleFromPixels(...args) { return DeskewOps.detectSkewAngleFromPixels(...args); }
   static createSampleSkewedPdf(...args) { return DeskewOps.createSampleSkewedPdf(...args); }
+  static rotatePdf(...args) { return GeometryOps.rotatePdf(...args); }
   static cropPdf(...args) { return GeometryOps.cropPdf(...args); }
   static detectWhitespaceCrop(...args) { return GeometryOps.detectWhitespaceCrop(...args); }
 
@@ -285,6 +289,7 @@ export class PageOperations {
 
   // Adobe Acrobat Pro & iLovePDF DeviceGray Grayscale Toner Saver Engine
   static convertToGrayscale(...args) { return GrayscaleOps.convertToGrayscale(...args); }
+  static removeAnnotations(...args) { return AnnotationOps.removeAnnotations(...args); }
   static createSampleGrayscalePdf(...args) { return GrayscaleOps.createSampleGrayscalePdf(...args); }
 }
 

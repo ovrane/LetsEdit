@@ -6,6 +6,7 @@
 
 import { PDFDocument, degrees, StandardFonts, rgb } from 'pdf-lib';
 import { PageOperations } from '../../src/core/engine/page-ops.js';
+import { CompressOps } from '../../src/core/engine/operations/compress-ops.js';
 import { parseJsonBody, sendJson } from '../db.js';
 
 export async function handlePdfRequest(req, res, pathname, method) {
@@ -74,16 +75,20 @@ export async function handlePdfRequest(req, res, pathname, method) {
         return true;
       }
       const bytes = Buffer.from(body.pdfBase64, 'base64');
-      const doc = await PDFDocument.load(bytes);
-      const compressedBytes = await doc.save({
-        useObjectStreams: true,
-        addDefaultPage: false
+      const result = await CompressOps.compressPdf(bytes, {
+        strength: body.strength,
+        level: body.level,
+        removeMetadata: body.removeMetadata === true,
+        imageCodec: null
       });
       sendJson(res, 200, {
-        pdfBase64: Buffer.from(compressedBytes).toString('base64'),
-        originalSize: bytes.byteLength,
-        compressedSize: compressedBytes.byteLength,
-        savingsPercent: Math.max(0, Math.round(((bytes.byteLength - compressedBytes.byteLength) / bytes.byteLength) * 100))
+        pdfBase64: Buffer.from(result.bytes).toString('base64'),
+        originalSize: result.originalSize,
+        compressedSize: result.compressedSize,
+        savingsPercent: result.savingsPercent,
+        strength: result.strength,
+        keptOriginal: result.keptOriginal,
+        hasSignature: result.hasSignature
       });
       return true;
     } catch (err) {
@@ -137,20 +142,11 @@ export async function handlePdfRequest(req, res, pathname, method) {
         return true;
       }
       const bytes = Buffer.from(body.pdfBase64, 'base64');
-      const doc = await PDFDocument.load(bytes);
-      const rot = parseInt(body.degrees, 10) || 90;
-      const count = doc.getPageCount();
-
-      for (let i = 0; i < count; i++) {
-        const page = doc.getPage(i);
-        const currentRot = page.getRotation().angle;
-        page.setRotation(degrees((currentRot + rot) % 360));
-      }
-
-      const outBytes = await doc.save();
+      const rot = Number(body.degrees ?? 90);
+      const { bytes: outBytes, pageCount } = await PageOperations.rotatePdf(bytes, rot, body.pageRange);
       sendJson(res, 200, {
         pdfBase64: Buffer.from(outBytes).toString('base64'),
-        pageCount: count,
+        pageCount,
         rotationApplied: rot
       });
       return true;

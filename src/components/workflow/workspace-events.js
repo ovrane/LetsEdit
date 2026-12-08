@@ -4,7 +4,9 @@
  * and all contextual option listeners (compression, split, crop, deskew, bates, watermark, etc.)
  */
 
+import { bindCompressionSlider } from './workspace-compress-options.js';
 import * as pdfjsLib from 'pdfjs-dist';
+import { releasePdfDoc } from '../../utils/pdfjs-helpers.js';
 import { Toast } from '../toast.js';
 import { PageOperations } from '../../core/engine/page-ops.js';
 import { pdfEngine } from '../../core/pdf-engine.js';
@@ -205,34 +207,9 @@ export function bindWorkspaceEvents(manager) {
     };
   });
 
-  // Compression level radio
-  manager.container.querySelectorAll('input[name="comp-level"]').forEach(radio => {
-    radio.onchange = (e) => {
-      manager.compressLevel = e.target.value;
-      manager.render();
-    };
+  bindCompressionSlider(manager.container, 'workflow-compression-strength', (strength) => {
+    manager.compressStrength = strength;
   });
-
-  // Split mode pills & range input
-  manager.container.querySelectorAll('[data-split-mode]').forEach(btn => {
-    btn.onclick = () => {
-      manager.splitMode = btn.getAttribute('data-split-mode');
-      manager.render();
-    };
-  });
-  const splitInp = manager.container.querySelector('#split-range-input');
-  if (splitInp) {
-    splitInp.oninput = (e) => {
-      manager.splitRange = e.target.value;
-    };
-  }
-  const splitSizeInp = manager.container.querySelector('#split-size-input');
-  if (splitSizeInp) {
-    splitSizeInp.oninput = (e) => {
-      const val = parseFloat(e.target.value) || 5;
-      manager.splitMaxBytes = Math.max(1, val) * 1024 * 1024;
-    };
-  }
 
   // Images to PDF controls
   const imgPageSizeSel = manager.container.querySelector('#img-pagesize-select');
@@ -320,34 +297,16 @@ export function bindWorkspaceEvents(manager) {
   const permCopy = manager.container.querySelector('#protect-allow-copy');
   if (permCopy) permCopy.onchange = (e) => { manager.allowCopying = e.target.checked; };
 
-  // Batch rotation buttons
-  const bRight = manager.container.querySelector('#btn-batch-rotate-right');
-  const bLeft = manager.container.querySelector('#btn-batch-rotate-left');
-  const b180 = manager.container.querySelector('#btn-batch-rotate-180');
-  if (bRight) {
-    bRight.onclick = () => {
-      manager.rotateDegrees = 90;
-      manager.uploadedFiles.forEach(f => { f.rotation = ((f.rotation || 0) + 90) % 360; });
+  for (const [id, angle] of [['btn-batch-rotate-right', 90], ['btn-batch-rotate-left', 270], ['btn-batch-rotate-180', 180]]) {
+    const button = manager.container.querySelector(`#${id}`);
+    if (!button) continue;
+    button.onclick = () => {
+      for (const file of manager.uploadedFiles) file.rotation = ((file.rotation ?? 0) + angle) % 360;
       manager.render();
-      Toast.info('Rotated all pages 90° clockwise');
     };
   }
-  if (bLeft) {
-    bLeft.onclick = () => {
-      manager.rotateDegrees = 270;
-      manager.uploadedFiles.forEach(f => { f.rotation = ((f.rotation || 0) + 270) % 360; });
-      manager.render();
-      Toast.info('Rotated all pages 90° counter-clockwise');
-    };
-  }
-  if (b180) {
-    b180.onclick = () => {
-      manager.rotateDegrees = 180;
-      manager.uploadedFiles.forEach(f => { f.rotation = ((f.rotation || 0) + 180) % 360; });
-      manager.render();
-      Toast.info('Rotated all pages 180°');
-    };
-  }
+  const rotateRange = manager.container.querySelector('#rotate-page-range');
+  if (rotateRange) rotateRange.oninput = () => { manager.rotateRange = rotateRange.value; };
 
   // PDF/A profile select
   const pdfaRadios = manager.container.querySelectorAll('input[name="pdfa-profile-choice"]');
@@ -454,7 +413,7 @@ export function bindWorkspaceEvents(manager) {
         await page.render({ canvasContext: ctx, viewport }).promise;
 
         const detected = PageOperations.detectDeskewAngle(canvas);
-        pdfDoc.destroy();
+        await releasePdfDoc(pdfDoc);
 
         updateDeskewUI(detected);
         Toast.success(`Auto-detected tilt: ${detected > 0 ? `+${detected}` : detected}°. Correction applied!`);

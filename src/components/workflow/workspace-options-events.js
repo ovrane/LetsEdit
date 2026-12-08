@@ -7,13 +7,18 @@
  */
 
 import * as pdfjsLib from 'pdfjs-dist';
+import { releasePdfDoc } from '../../utils/pdfjs-helpers.js';
 import { Toast } from '../toast.js';
 import { PageOperations } from '../../core/engine/page-ops.js';
+import { SplitOps } from '../../core/engine/operations/split-ops.js';
 import { pdfEngine } from '../../core/pdf-engine.js';
 import { signRequestModal } from './sign-request-modal.js';
 import { bindFormFillerEvents } from './workspace-form-options.js';
 import { bindRepairDiagnosticEvents } from './repair-diagnostic-view.js';
 import { bindSplitMergeEvents } from './workspace-split-merge-options.js';
+import { toFileNameStem } from '../../core/engine/text-extract.js';
+import { bindExtractPagesEvents } from './workspace-extract-pages-options.js';
+import { bindAnnotationsEvents } from './workspace-annotations-options.js';
 import { bindMetadataEvents } from './workspace-metadata-options.js';
 import { bindPageLabelsEvents } from './workspace-pagelabels-options.js';
 import { bindSanitizeEvents } from './workspace-sanitize-options.js';
@@ -63,6 +68,15 @@ export function bindWorkspaceOptionsEvents(manager) {
         manager.organizePages[pIdx].rotation = ((manager.organizePages[pIdx].rotation || 0) + 90) % 360;
         manager.render();
       }
+    };
+  });
+
+  manager.container.querySelectorAll('[data-duplicate-page]').forEach(button => {
+    button.onclick = () => {
+      const index = Number(button.dataset.duplicatePage);
+      manager.organizePages.splice(index + 1, 0, { ...manager.organizePages[index] });
+      manager.render();
+      manager.container.querySelector(`[data-duplicate-page="${index + 1}"]`)?.focus();
     };
   });
 
@@ -197,7 +211,7 @@ export function bindWorkspaceOptionsEvents(manager) {
         await page.render({ canvasContext: ctx, viewport }).promise;
 
         const detected = PageOperations.detectWhitespaceCrop(canvas, 0.5);
-        pdfDoc.destroy();
+        await releasePdfDoc(pdfDoc);
 
         updateCropUI(detected.top, detected.right, detected.bottom, detected.left);
         Toast.success(`Auto-margins detected: T:${detected.top}pt R:${detected.right}pt B:${detected.bottom}pt L:${detected.left}pt`);
@@ -237,13 +251,102 @@ export function bindWorkspaceOptionsEvents(manager) {
     };
   });
 
-  // Alternate & Mix controls
-  const altReverseCheck = manager.container.querySelector('#workflow-alternate-reverse');
-  if (altReverseCheck) {
-    altReverseCheck.onchange = (e) => {
-      manager.alternateReverseB = e.target.checked;
+  const splitPosition = manager.container.querySelector('#split-half-percent');
+  if (splitPosition) {
+    const label = manager.container.querySelector('#split-half-percent-label');
+    const line = manager.container.querySelector('#split-half-preview-line');
+    const axis = manager.splitHalfDirection === 'vertical' ? 'left' : 'top';
+    const autoExcludeStatus = manager.container.querySelector('#split-half-auto-exclude-status');
+    const modeBadge = manager.container.querySelector('#split-half-mode-badge');
+    const execBtn = manager.container.querySelector('#btn-workspace-execute');
+
+    const updateSplitHalfIndicators = async () => {
+      if (modeBadge) {
+        const dirLabel = manager.splitHalfDirection === 'vertical' ? 'Vertical cut (left and right)' : 'Horizontal cut (top and bottom)';
+        const extras = [];
+        if (manager.splitHalfBooklet) extras.push('Booklet order');
+        if (manager.splitHalfAutoExclude) extras.push('Auto-exclude');
+        modeBadge.textContent = extras.length ? `${dirLabel} · ${extras.join(' · ')}` : dirLabel;
+      }
+      if (execBtn && manager.activeTool?.id === 'split-half') {
+        execBtn.textContent = manager.getExecuteButtonLabel();
+      }
+      const primary = manager.uploadedFiles?.[0];
+      if (!primary?.bytes) return;
+      if (!manager.splitHalfAutoExclude) {
+        manager.splitHalfAutoExcludedPages = [];
+        if (autoExcludeStatus) {
+          autoExcludeStatus.style.display = 'none';
+          autoExcludeStatus.textContent = '';
+        }
+        return;
+      }
+      try {
+        const report = await SplitOps.analyzeSplitInHalf(primary.bytes, manager.splitHalfDirection, {
+          fraction: manager.splitHalfPercent / 100,
+          excludePages: manager.splitHalfExclude,
+          rightToLeft: manager.splitHalfRightToLeft,
+          autoExclude: manager.splitHalfAutoExclude,
+          booklet: manager.splitHalfBooklet
+        });
+        manager.splitHalfAutoExcludedPages = report.autoExcludedPages;
+        if (autoExcludeStatus) {
+          autoExcludeStatus.style.display = 'block';
+          autoExcludeStatus.textContent = report.autoExcludedPages.length
+            ? `Detected single/cover pages: ${report.autoExcludedPages.join(', ')}`
+            : 'No narrower single/cover pages detected';
+        }
+      } catch {
+        // Ignore transient invalid manual range expressions while typing.
+      }
     };
+
+    splitPosition.oninput = () => {
+      manager.splitHalfPercent = splitPosition.valueAsNumber;
+      label.value = `${manager.splitHalfPercent}%`;
+      if (line) line.style[axis] = label.value;
+    };
+    const exclude = manager.container.querySelector('#split-half-exclude');
+    if (exclude) {
+      exclude.oninput = () => {
+        manager.splitHalfExclude = exclude.value;
+        return updateSplitHalfIndicators();
+      };
+    }
+    const autoExclude = manager.container.querySelector('#split-half-auto-exclude');
+    if (autoExclude) {
+      autoExclude.onchange = () => {
+        manager.splitHalfAutoExclude = autoExclude.checked;
+        return updateSplitHalfIndicators();
+      };
+    }
+    const booklet = manager.container.querySelector('#split-half-booklet');
+    if (booklet) {
+      booklet.onchange = () => {
+        manager.splitHalfBooklet = booklet.checked;
+        return updateSplitHalfIndicators();
+      };
+    }
+    const rtl = manager.container.querySelector('#split-half-rtl');
+    if (rtl) {
+      rtl.onchange = () => {
+        manager.splitHalfRightToLeft = rtl.checked;
+        return updateSplitHalfIndicators();
+      };
+    }
+    if (manager.splitHalfAutoExclude) {
+      updateSplitHalfIndicators();
+    }
   }
+
+  manager.container.querySelectorAll('[data-mix-reverse]').forEach(input => {
+    const file = manager.uploadedFiles[Number(input.dataset.mixReverse)];
+    input.onchange = () => { file.mixReverse = input.checked; };
+  });
+  manager.container.querySelectorAll('[data-mix-step]').forEach(input => {
+    const file = manager.uploadedFiles[Number(input.dataset.mixStep)];
+    input.oninput = () => { file.mixStep = input.valueAsNumber; };
+  });
 
   // Flip / Mirror controls
   const flipBtns = manager.container.querySelectorAll('.btn-flip-dir');
@@ -368,15 +471,14 @@ export function bindWorkspaceOptionsEvents(manager) {
       if (!primary || !primary.bytes) return;
       Toast.info('Scanning document title...');
       try {
-        const text = await pdfEngine.extractDocumentText(primary.bytes);
-        const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 2 && !l.startsWith('---'));
-        if (lines.length > 0) {
-          const heading = lines[0].replace(/[^a-zA-Z0-9_\-\s]/g, '').slice(0, 40).trim().replace(/\s+/g, '_');
-          if (heading) {
-            manager.renameCustomName = `${heading}.pdf`;
-            if (renameInp) renameInp.value = manager.renameCustomName;
-            Toast.success(`Detected title: ${heading}`);
-          }
+        const title = await pdfEngine.detectDocumentTitle(primary.bytes);
+        const stem = toFileNameStem(title, '');
+        if (stem) {
+          manager.renameCustomName = `${stem}.pdf`;
+          if (renameInp) renameInp.value = manager.renameCustomName;
+          Toast.success(`Detected title: ${title}`);
+        } else {
+          Toast.warning('No readable heading found. This looks like a scanned page: run OCR first, or type a name.');
         }
       } catch (e) {
         Toast.warning('Could not auto-detect title');
@@ -567,6 +669,12 @@ export function bindWorkspaceOptionsEvents(manager) {
   }
 
   // Scanner workspace listeners
+  const scanEnhanceChk = manager.container.querySelector('#chk-scan-contrast');
+  if (scanEnhanceChk) {
+    scanEnhanceChk.checked = manager.scanEnhance !== false;
+    scanEnhanceChk.onchange = (e) => { manager.scanEnhance = e.target.checked; };
+  }
+
   manager.container.querySelectorAll('.btn-scan-margin').forEach(btn => {
     btn.onclick = () => {
       manager.imgMargin = btn.getAttribute('data-margin') || '0';
@@ -624,6 +732,14 @@ export function bindWorkspaceOptionsEvents(manager) {
     };
   }
 
+  // Word to PDF page size (A4 / US Letter)
+  manager.container.querySelectorAll('.btn-word-size').forEach((btn) => {
+    btn.onclick = () => {
+      manager.wordPageSize = btn.dataset.size;
+      manager.render();
+    };
+  });
+
   // PDF to PPT presentation options listeners
   const pdfToPptModeSelect = manager.container.querySelector('#pdf-to-ppt-mode-select');
   if (pdfToPptModeSelect) {
@@ -653,6 +769,14 @@ export function bindWorkspaceOptionsEvents(manager) {
   // Advanced Split & Merge listeners
   if (['merge', 'split'].includes(manager.activeTool.id)) {
     bindSplitMergeEvents(manager);
+  }
+
+  if (manager.activeTool.id === 'remove-annotations') {
+    bindAnnotationsEvents(manager);
+  }
+
+  if (manager.activeTool.id === 'extract-pages') {
+    bindExtractPagesEvents(manager);
   }
 
   // PDF Metadata & XMP listeners

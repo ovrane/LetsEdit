@@ -2,6 +2,8 @@
  * Tool Workspace Options HTML Templates & Helpers
  */
 
+import { renderCompressionSlider } from './workspace-compress-options.js';
+import { escapeHtml } from '../../utils/pdfjs-helpers.js';
 import { renderFormFillerOptionsHtml } from './workspace-form-options.js';
 import { renderRepairDiagnosticOptionsHtml } from './repair-diagnostic-view.js';
 import { renderAdvancedMergeOptionsHtml, renderAdvancedSplitOptionsHtml } from './workspace-split-merge-options.js';
@@ -27,6 +29,8 @@ import {
 } from './workspace-office-options.js';
 import { renderHtmlToPdfOptionsHtml } from './workspace-html-to-pdf-options.js';
 import { renderExtractImagesOptionsHtml } from './workspace-extract-images-options.js';
+import { renderExtractPagesOptionsHtml } from './workspace-extract-pages-options.js';
+import { renderAnnotationsOptionsHtml } from './workspace-annotations-options.js';
 
   export function getBatesPositionCss(instance) {
     switch (instance.batesPos) {
@@ -101,34 +105,15 @@ import { renderExtractImagesOptionsHtml } from './workspace-extract-images-optio
     }
 
     if (id === 'compress') {
-      return `
-        <div class="workflow-options-group">
-          <label class="workflow-options-label">Compression Level</label>
-          <div class="compression-cards">
-            <label class="comp-option-card ${instance.compressLevel === 'extreme' ? 'selected' : ''}">
-              <input type="radio" name="comp-level" value="extreme" ${instance.compressLevel === 'extreme' ? 'checked' : ''} />
-              <div>
-                <strong>Extreme Compression</strong>
-                <span>Maximum size reduction, lower image DPI</span>
-              </div>
-            </label>
-            <label class="comp-option-card ${instance.compressLevel === 'recommended' ? 'selected' : ''}">
-              <input type="radio" name="comp-level" value="recommended" ${instance.compressLevel === 'recommended' ? 'checked' : ''} />
-              <div>
-                <strong>Recommended (Default)</strong>
-                <span>Optimal balance of high vector quality & compact size</span>
-              </div>
-            </label>
-            <label class="comp-option-card ${instance.compressLevel === 'less' ? 'selected' : ''}">
-              <input type="radio" name="comp-level" value="less" ${instance.compressLevel === 'less' ? 'checked' : ''} />
-              <div>
-                <strong>Less Compression</strong>
-                <span>Lossless vector structures, highest image quality</span>
-              </div>
-            </label>
-          </div>
-        </div>
-      `;
+      return renderCompressionSlider('workflow-compression-strength', instance.uploadedFiles, instance.compressStrength);
+    }
+
+    if (id === 'remove-annotations') {
+      return renderAnnotationsOptionsHtml(instance);
+    }
+
+    if (id === 'extract-pages') {
+      return renderExtractPagesOptionsHtml(instance);
     }
 
     if (id === 'split') {
@@ -280,7 +265,7 @@ import { renderExtractImagesOptionsHtml } from './workspace-extract-images-optio
     if (id === 'rotate') {
       return `
         <div class="workflow-options-group">
-          <label class="workflow-options-label">Batch Rotate All Pages</label>
+          <label class="workflow-options-label">Rotation</label>
           <div style="display: flex; flex-direction: column; gap: 8px;">
             <button type="button" class="btn btn-outline" id="btn-batch-rotate-right" style="width: 100%; justify-content: center; gap: 8px;">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
@@ -295,6 +280,9 @@ import { renderExtractImagesOptionsHtml } from './workspace-extract-images-optio
               <span>Rotate 180° Upside Down</span>
             </button>
           </div>
+          <label for="rotate-page-range" style="display: block; margin-top: 8px">Page range</label>
+          <input id="rotate-page-range" class="input-sm" type="text" placeholder="All pages" value="${escapeHtml(instance.rotateRange)}" />
+          <p>Enter a range such as 2-4, 7. Each file defaults to 90° clockwise until you choose a rotation.</p>
         </div>
       `;
     }
@@ -498,6 +486,11 @@ import { renderExtractImagesOptionsHtml } from './workspace-extract-images-optio
     }
 
     if (id === 'split-half') {
+      const autoDetectedLabel = instance.splitHalfAutoExclude
+        ? (instance.splitHalfAutoExcludedPages?.length
+          ? `Detected single/cover pages: ${instance.splitHalfAutoExcludedPages.join(', ')}`
+          : 'No narrower single/cover pages detected')
+        : '';
       return `
         <div class="workflow-options-group">
           <label class="workflow-options-label">Split Direction</label>
@@ -512,8 +505,25 @@ import { renderExtractImagesOptionsHtml } from './workspace-extract-images-optio
             </button>
           </div>
           <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5; background: var(--bg-surface); padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
-            Slices each page into two independent, sequential pages. Double-page book scans will become normal reading order pages.
+            Each page is split in the same position. Exclude covers manually or automatically, or re-paginate saddle-stitch booklet scans.
           </div>
+          <label for="split-half-percent">Split position <output id="split-half-percent-label">${instance.splitHalfPercent}%</output></label>
+          <input id="split-half-percent" type="range" min="1" max="99" value="${instance.splitHalfPercent}" style="width: 100%" />
+          <label for="split-half-exclude">Exclude pages</label>
+          <input id="split-half-exclude" class="input-sm" type="text" value="${escapeHtml(instance.splitHalfExclude)}" placeholder="e.g. 1, 8-10" />
+          <label style="display: block; margin-top: 8px;">
+            <input id="split-half-auto-exclude" type="checkbox" ${instance.splitHalfAutoExclude ? 'checked' : ''} />
+            Automatically exclude single / cover pages
+          </label>
+          <div id="split-half-auto-exclude-status" style="font-size: 11px; color: var(--text-muted); margin-top: 2px; ${instance.splitHalfAutoExclude ? '' : 'display: none;'}">${escapeHtml(autoDetectedLabel)}</div>
+          <label style="display: block; margin-top: 8px;">
+            <input id="split-half-booklet" type="checkbox" ${instance.splitHalfBooklet ? 'checked' : ''} />
+            Re-paginate from booklet scan
+          </label>
+          ${instance.splitHalfDirection === 'vertical' ? `<label style="display: block; margin-top: 8px;">
+            <input id="split-half-rtl" type="checkbox" ${instance.splitHalfRightToLeft ? 'checked' : ''} />
+            Right-to-left reading order
+          </label>` : ''}
         </div>
       `;
     }
@@ -521,14 +531,23 @@ import { renderExtractImagesOptionsHtml } from './workspace-extract-images-optio
     if (id === 'alternate-mix') {
       return `
         <div class="workflow-options-group">
-          <label class="workflow-options-label">Interleaving Order</label>
-          <label style="display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--text-main); cursor: pointer; user-select: none; margin-bottom: 12px;">
-            <input type="checkbox" id="workflow-alternate-reverse" ${instance.alternateReverseB ? 'checked' : ''} style="margin-top: 2px;" />
-            <span>Reverse order of Document B<br/><small style="color: var(--text-muted); font-size: 11px;">Standard for automatic duplex sheet-feeder scanner runs</small></span>
-          </label>
-          <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5; background: var(--bg-surface); padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
-            Mixes Doc A (odd: 1, 3, 5...) and Doc B (even: 2, 4, 6...) into a single properly ordered document.
-          </div>
+          <h3 class="workflow-options-label">Interleaving order</h3>
+          <p>Take pages from each file in the order shown, then repeat until all pages are included.</p>
+          ${instance.uploadedFiles.map((file, index) => `
+            <fieldset style="margin-block: 8px; min-width: 0; overflow-wrap: anywhere">
+              <legend>${escapeHtml(file.name)}</legend>
+              <label>
+                <input type="checkbox" ${index === 1 ? 'id="workflow-alternate-reverse"' : ''}
+                  data-mix-reverse="${index}" ${file.mixReverse ? 'checked' : ''} />
+                Reverse page order
+              </label>
+              <label style="display: block">
+                Pages per turn
+                <input class="input-sm" type="number" min="1" step="1" value="${file.mixStep ?? 1}"
+                  data-mix-step="${index}" style="width: 5em" />
+              </label>
+            </fieldset>
+          `).join('')}
         </div>
       `;
     }
@@ -675,7 +694,7 @@ import { renderExtractImagesOptionsHtml } from './workspace-extract-images-optio
       return `
         <div class="workflow-options-group">
           <label class="workflow-options-label">Document Password (If Protected)</label>
-          <input type="password" id="workflow-unlock-password" class="input-sm" placeholder="Leave blank if owner-restricted" value="${instance.unlockPassword}" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-main); margin-bottom: 12px;" />
+          <input type="password" id="workflow-unlock-password" class="input-sm" placeholder="Password (leave blank if only print/copy restricted)" value="${instance.unlockPassword}" style="width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-main); margin-bottom: 12px;" />
           <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5; background: var(--bg-surface); padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
             If the PDF has restrictions preventing printing, copying, or form changes, LetsEdit strips the encryption dictionary so you have full unrestricted access.
           </div>

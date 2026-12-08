@@ -20,9 +20,25 @@ test.describe('Landing Page & Display-Height Hero', () => {
 
     // Check hero typography and actions
     await expect(page.locator('.landing-hero-title')).toContainText(/Free Online PDF Editor|Work on your PDF/i);
-    await expect(page.locator('#btn-landing-upload-pdf')).toBeVisible();
-    await expect(page.locator('#btn-landing-open-editor, #btn-landing-explore-tools').first()).toBeVisible();
+    await expect(page.locator('#btn-landing-explore-tools, #btn-landing-upload-pdf').first()).toBeVisible();
+    await expect(page.locator('#btn-landing-open-editor').first()).toBeVisible();
     await expect(page.locator('#btn-landing-scroll-cue')).toBeVisible();
+  });
+
+  test('hero is tool-first: no upload button, file input or drop target', async ({ page }) => {
+    const hero = page.locator('.landing-hero-section');
+    await expect(hero).toBeVisible();
+    await expect(hero.locator('input[type="file"]')).toHaveCount(0);
+    await expect(page.locator('#btn-landing-upload-pdf')).toHaveCount(0);
+    await expect(hero.locator('.hero-mockup-drop-overlay')).toHaveCount(0);
+    await expect(hero).not.toContainText(/Upload PDF|Drop PDF/i);
+  });
+
+  test('choosing a popular tool opens that tool\'s own upload page', async ({ page }) => {
+    await page.locator('.hero-popular-card[data-tool="workflow:merge"]').click();
+    await expect(page).toHaveURL(/merge/);
+    await expect(page.locator('#workflow-dropzone')).toBeVisible();
+    await expect(page.locator('#workflow-file-input')).toBeAttached();
   });
 
   test('explore tools button and scroll cue scroll down to tool cards', async ({ page }) => {

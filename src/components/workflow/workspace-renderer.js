@@ -4,7 +4,24 @@
  * tools sidebars, and execution button labels.
  */
 
+import { escapeHtml } from '../../utils/pdfjs-helpers.js';
 import { formatFileSize } from '../../utils/helpers.js';
+import { parsePageRange } from '../../utils/page-range.js';
+import { HeaderFooterOps } from '../../core/engine/operations/header-footer-ops.js';
+import { defaultHeaderFooterConfig } from './workspace-header-footer-options.js';
+
+/** What one header/footer zone will read on page 1: macros resolved, then HTML-escaped (the text is user input). */
+function hfPreview(manager, zone) {
+  const cfg = manager.headerFooterConfig || defaultHeaderFooterConfig();
+  const file = manager.uploadedFiles[0] || {};
+  const name = file.name || 'document.pdf';
+  return escapeHtml(HeaderFooterOps.interpolateMacros(cfg[zone] || '', {
+    pageNumber: 1,
+    totalPages: file.pageCount || 1,
+    fileName: name,
+    title: name.replace(/\.[^/.]+$/, '')
+  }));
+}
 
 export function getExecuteButtonLabel(manager) {
   const id = manager.activeTool.id;
@@ -15,10 +32,19 @@ export function getExecuteButtonLabel(manager) {
   if (id === 'merge') return `Merge PDF (${count} files)`;
   if (id === 'compress') return `${batchPrefix}Compress PDF`;
   if (id === 'split') {
-    if (manager.splitMode === 'size') return `Split by Size (${Math.round(manager.splitMaxBytes / (1024 * 1024))}MB)`;
+    if (manager.splitMode === 'size') return 'Split by Size';
     if (manager.splitMode === 'bookmarks') return 'Split by Bookmarks';
+    if (manager.splitMode === 'text') return 'Split by Text';
     if (manager.splitMode === 'all') return 'Extract All Pages';
     return 'Split PDF Ranges';
+  }
+  if (id === 'extract-pages') {
+    const total = manager.uploadedFiles[0]?.pageCount || 1;
+    if (!String(manager.extractRange ?? '1').trim()) return 'Extract Pages';
+    try {
+      const n = parsePageRange(manager.extractRange ?? '1', total).length;
+      return `Extract ${n} Page${n === 1 ? '' : 's'}`;
+    } catch { return 'Extract Pages'; }
   }
   if (id === 'images-to-pdf') return 'Convert to PDF';
   if (id === 'to-image') return `${batchPrefix}Convert to ${manager.imageFormat === 'image/jpeg' ? 'JPG' : 'PNG'}`;
@@ -39,7 +65,13 @@ export function getExecuteButtonLabel(manager) {
   if (id === 'organize') return `Save Organized PDF (${manager.organizePages.length} pages)`;
   if (['bates', 'bates-numbering', 'bates-numbering-pdf', 'bates-pdf'].includes(id)) return `${batchPrefix}Apply Bates Numbering`;
   if (['nup', 'n-up', 'nup-pdf'].includes(id)) return `${batchPrefix}Apply ${manager.nupConfig?.layout || manager.nupCount || 2}-Up Imposition`;
-  if (id === 'split-half') return `${batchPrefix}Split in Half (${manager.splitHalfDirection})`;
+  if (id === 'split-half') {
+    const extras = [];
+    if (manager.splitHalfBooklet) extras.push('booklet');
+    if (manager.splitHalfAutoExclude) extras.push('auto-exclude');
+    const detail = extras.length ? `${manager.splitHalfDirection}, ${extras.join(', ')}` : manager.splitHalfDirection;
+    return `${batchPrefix}Split in Half (${detail})`;
+  }
   if (id === 'alternate-mix') return 'Mix & Interleave Documents';
   if (id === 'html-to-pdf') return `${batchPrefix}Convert HTML to PDF`;
   if (id === 'word-to-pdf') return `${batchPrefix}Convert DOCX to PDF`;
@@ -129,7 +161,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -178,6 +210,9 @@ export function renderToolWorkspace(manager) {
                     <button class="btn-icon btn-sm btn-rotate-page" data-rot-page="${idx}" title="Rotate 90° Clockwise">
                       <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
                     </button>
+                    <button class="btn-icon btn-sm" data-duplicate-page="${idx}" aria-label="Duplicate page ${idx + 1}" title="Duplicate page">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+                    </button>
                     <span class="file-card-order">#${idx + 1}</span>
                   </div>
                 </div>
@@ -192,7 +227,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -220,7 +255,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -243,7 +278,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -264,7 +299,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -282,12 +317,12 @@ export function renderToolWorkspace(manager) {
             <div class="workflow-cards-toolbar">
               <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-weight: 600; font-size: 14px;">Book Scan Bisecting Preview</span>
-                <span style="font-size: 11px; color: #4f46e5; background: rgba(79, 70, 229, 0.1); padding: 3px 8px; border-radius: 6px; font-weight: 600; border: 1px solid rgba(79, 70, 229, 0.25);">
-                  ${manager.splitHalfDirection === 'vertical' ? 'Vertical Center Cut (Left & Right)' : 'Horizontal Center Cut (Top & Bottom)'}
+                <span id="split-half-mode-badge" style="font-size: 11px; color: #4f46e5; background: rgba(79, 70, 229, 0.1); padding: 3px 8px; border-radius: 6px; font-weight: 600; border: 1px solid rgba(79, 70, 229, 0.25);">
+                  ${manager.splitHalfDirection === 'vertical' ? 'Vertical cut (left and right)' : 'Horizontal cut (top and bottom)'}${manager.splitHalfBooklet ? ' · Booklet order' : ''}${manager.splitHalfAutoExclude ? ' · Auto-exclude' : ''}
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -295,11 +330,11 @@ export function renderToolWorkspace(manager) {
               <div style="position: relative; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25); border-radius: 4px; overflow: hidden; background: white; max-width: 340px;">
                 <img src="${manager.uploadedFiles[0]?.thumbnailUrl || ''}" style="width: 100%; height: auto; display: block;" />
                 ${manager.splitHalfDirection === 'vertical' ? `
-                  <div style="position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; border-left: 2px dashed #ef4444; transform: translateX(-1px); pointer-events: none;">
+                  <div id="split-half-preview-line" style="position: absolute; top: 0; bottom: 0; left: ${manager.splitHalfPercent}%; width: 2px; border-left: 2px dashed #ef4444; transform: translateX(-1px); pointer-events: none;">
                     <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #ef4444; color: white; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">✂</div>
                   </div>
                 ` : `
-                  <div style="position: absolute; left: 0; right: 0; top: 50%; height: 2px; border-top: 2px dashed #ef4444; transform: translateY(-1px); pointer-events: none;">
+                  <div id="split-half-preview-line" style="position: absolute; left: 0; right: 0; top: ${manager.splitHalfPercent}%; height: 2px; border-top: 2px dashed #ef4444; transform: translateY(-1px); pointer-events: none;">
                     <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #ef4444; color: white; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">✂</div>
                   </div>
                 `}
@@ -314,7 +349,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -332,7 +367,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -353,7 +388,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -378,7 +413,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -403,7 +438,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -428,7 +463,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -453,7 +488,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -478,7 +513,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -486,18 +521,18 @@ export function renderToolWorkspace(manager) {
               <div style="position: relative; box-shadow: 0 12px 36px rgba(0,0,0,0.18); border-radius: 6px; overflow: hidden; background: white; max-width: 380px; width: 100%;">
                 <!-- Header Stamp Simulation -->
                 <div style="position: absolute; top: 12px; left: 16px; right: 16px; display: flex; justify-content: space-between; font-size: 9px; color: ${manager.headerFooterConfig?.color || '#334155'}; font-weight: 600; pointer-events: none; border-bottom: ${manager.headerFooterConfig?.hasHeaderDivider ? '0.75px solid #cbd5e1' : 'none'}; padding-bottom: 2px;">
-                  <span>${manager.headerFooterConfig?.leftHeader || ''}</span>
-                  <span>${manager.headerFooterConfig?.centerHeader ? '<<Title>>' : ''}</span>
-                  <span>${manager.headerFooterConfig?.rightHeader ? '<<Date>>' : ''}</span>
+                  <span>${hfPreview(manager, 'leftHeader')}</span>
+                  <span>${hfPreview(manager, 'centerHeader')}</span>
+                  <span>${hfPreview(manager, 'rightHeader')}</span>
                 </div>
 
                 <img src="${manager.uploadedFiles[0]?.thumbnailUrl || ''}" style="width: 100%; height: auto; display: block;" />
 
                 <!-- Footer Stamp Simulation -->
                 <div style="position: absolute; bottom: 12px; left: 16px; right: 16px; display: flex; justify-content: space-between; font-size: 9px; color: ${manager.headerFooterConfig?.color || '#334155'}; font-weight: 600; pointer-events: none; border-top: ${manager.headerFooterConfig?.hasFooterDivider ? '0.75px solid #cbd5e1' : 'none'}; padding-top: 2px;">
-                  <span>${manager.headerFooterConfig?.leftFooter ? 'document.pdf' : ''}</span>
-                  <span>${manager.headerFooterConfig?.centerFooter ? 'Page 1 of ' + (manager.uploadedFiles[0]?.pageCount || 1) : ''}</span>
-                  <span>${manager.headerFooterConfig?.rightFooter || ''}</span>
+                  <span>${hfPreview(manager, 'leftFooter')}</span>
+                  <span>${hfPreview(manager, 'centerFooter')}</span>
+                  <span>${hfPreview(manager, 'rightFooter')}</span>
                 </div>
               </div>
               <div style="margin-top: 16px; font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px;">
@@ -538,7 +573,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -563,7 +598,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -593,7 +628,7 @@ export function renderToolWorkspace(manager) {
                 </span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);">
-                ${manager.uploadedFiles[0]?.name || ''}
+                ${escapeHtml(manager.uploadedFiles[0]?.name || '')}
               </div>
             </div>
 
@@ -649,7 +684,7 @@ export function renderToolWorkspace(manager) {
                     }
                   </div>
                   <div class="file-card-details">
-                    <span class="file-card-name" title="${f.name}">${f.name}</span>
+                    <span class="file-card-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
                     <span class="file-card-size">
                       ${f.pageCount ? `${f.pageCount} ${f.pageCount === 1 ? 'page' : 'pages'} • ` : ''}${formatFileSize(f.size)}
                     </span>

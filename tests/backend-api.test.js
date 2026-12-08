@@ -200,12 +200,20 @@ test('Backend API - POST /api/pdf/merge combines multiple PDFs', async () => {
 test('Backend API - POST /api/pdf/compress optimizes PDF streams', async () => {
   const doc = await PDFDocument.create();
   doc.addPage([400, 400]);
-  const b64 = Buffer.from(await doc.save()).toString('base64');
+  doc.setTitle('Preserved title');
+  const input = await doc.save();
+  const b64 = Buffer.from(input).toString('base64');
 
-  const res = await makeRequest('/api/pdf/compress', 'POST', { pdfBase64: b64 });
+  const res = await makeRequest('/api/pdf/compress', 'POST', { pdfBase64: b64, strength: 100 });
   assert.strictEqual(res.statusCode, 200);
-  assert.ok(res.body.pdfBase64);
-  assert.ok(res.body.compressedSize > 0);
+  const output = Buffer.from(res.body.pdfBase64, 'base64');
+  assert.equal(res.body.originalSize, input.length);
+  assert.equal(res.body.compressedSize, output.length);
+  assert.equal(res.body.strength, 0);
+  assert.ok(output.length <= input.length);
+  const reopened = await PDFDocument.load(output, { updateMetadata: false });
+  assert.equal(reopened.getTitle(), 'Preserved title');
+  assert.equal(reopened.getPageCount(), 1);
 });
 
 test('Backend API - POST /api/pdf/split splits document by range or pages', async () => {
@@ -257,6 +265,21 @@ test('Backend API - POST /api/pdf/rotate rotates document pages', async () => {
 
   const rotatedDoc = await PDFDocument.load(Buffer.from(res.body.pdfBase64, 'base64'));
   assert.strictEqual(rotatedDoc.getPage(0).getRotation().angle, 90);
+});
+
+test('Backend API rotates a page range and accepts an explicit zero-degree adjustment', async () => {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 3; i++) doc.addPage([400, 400]);
+  const pdfBase64 = Buffer.from(await doc.save()).toString('base64');
+  const res = await makeRequest('/api/pdf/rotate', 'POST', { pdfBase64, degrees: -90, pageRange: '2' });
+  assert.equal(res.statusCode, 200);
+  const turned = await PDFDocument.load(Buffer.from(res.body.pdfBase64, 'base64'));
+  assert.deepEqual(turned.getPages().map(page => page.getRotation().angle), [0, 270, 0]);
+
+  const unchanged = await makeRequest('/api/pdf/rotate', 'POST', { pdfBase64, degrees: 0 });
+  assert.equal(unchanged.body.rotationApplied, 0);
+  const output = await PDFDocument.load(Buffer.from(unchanged.body.pdfBase64, 'base64'));
+  assert.deepEqual(output.getPages().map(page => page.getRotation().angle), [0, 0, 0]);
 });
 
 test('Backend API - POST /api/pdf/watermark stamps text watermark', async () => {

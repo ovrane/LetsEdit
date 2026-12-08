@@ -56,10 +56,13 @@ export class ToolWorkflowManager {
     this.stage = 'upload'; // 'upload' | 'workspace' | 'complete'
 
     // Tool specific configurations
-    this.compressLevel = 'recommended';
     this.splitMode = 'ranges'; // 'ranges' | 'all' | 'size' | 'bookmarks'
     this.splitRange = '1-2';
-    this.splitMaxBytes = 5242880; // 5 MB
+    this.extractRange = '1';
+    this.annotGroups = ['markup', 'comments', 'drawings', 'stamps'];
+    this.splitMaxBytes = 5242880;
+    this.splitSizeValue = 5;
+    this.splitSizeUnit = 'MB';
     this.splitEveryN = 2;
     this.imageDpi = '150';
     this.imageFormat = 'image/jpeg';
@@ -73,7 +76,6 @@ export class ToolWorkflowManager {
     this.protectConfirmPassword = '';
     this.allowPrinting = true;
     this.allowCopying = true;
-    this.rotateDegrees = 90;
     this.cropTop = 0;
     this.cropRight = 0;
     this.cropBottom = 0;
@@ -92,7 +94,12 @@ export class ToolWorkflowManager {
     this.batesColor = '#1e293b';
     this.nupCount = 2;
     this.splitHalfDirection = 'vertical';
-    this.alternateReverseB = true;
+    this.splitHalfPercent = 50;
+    this.splitHalfExclude = '';
+    this.splitHalfRightToLeft = false;
+    this.splitHalfAutoExclude = false;
+    this.splitHalfBooklet = false;
+    this.splitHalfAutoExcludedPages = [];
     this.flipDirection = 'horizontal';
     this.grayscalePreviewActive = true;
     this.extractedTextPreview = '';
@@ -153,12 +160,16 @@ export class ToolWorkflowManager {
     document.body.appendChild(this.container);
   }
 
-  openTool(toolKey, { updateUrl = true } = {}) {
+  openTool(toolKey, { updateUrl = true, splitMode = 'ranges' } = {}) {
     const config = WORKFLOW_TOOLS_CONFIG[toolKey] || WORKFLOW_TOOLS_CONFIG.merge;
     this.activeTool = config;
+    this.splitMode = splitMode;
+    this.splitBookmarkOptions = { level: 1, contains: '', includeExtraPage: false };
+    this.rotateRange = '';
     this.uploadedFiles = [];
     this.processedBlob = null;
     this.stage = 'upload';
+    this.metadataPendingStrip = false;
     this.deskewAngle = 0;
     this.organizePages = [];
     this.draggedPageIndex = null;
@@ -175,7 +186,12 @@ export class ToolWorkflowManager {
     this.batesColor = '#1e293b';
     this.nupCount = 2;
     this.splitHalfDirection = 'vertical';
-    this.alternateReverseB = true;
+    this.splitHalfPercent = 50;
+    this.splitHalfExclude = '';
+    this.splitHalfRightToLeft = false;
+    this.splitHalfAutoExclude = false;
+    this.splitHalfBooklet = false;
+    this.splitHalfAutoExcludedPages = [];
 
     document.body.classList.remove('show-landing', 'show-studio');
     document.body.classList.add('show-tool-workflow');
@@ -222,6 +238,28 @@ export class ToolWorkflowManager {
     } else if (this.stage === 'complete') {
       this.renderSuccessScreen();
     }
+  }
+
+  /**
+   * Re-render the workspace after an option changed state (preset buttons, layout tiles, scans...).
+   * About 40 option handlers call this; it used to be undefined, so they either threw or silently did nothing.
+   * Scroll position and the focused field are preserved so typing and clicking do not jump around.
+   */
+  renderOptions() {
+    if (!this.container || this.stage !== 'workspace') return;
+    const sidebar = this.container.querySelector('.workflow-sidebar-card');
+    const sidebarScroll = sidebar ? sidebar.scrollTop : 0;
+    const pageScroll = typeof window !== 'undefined' ? window.scrollY : 0;
+    const focusedId = typeof document !== 'undefined' ? document.activeElement?.id : '';
+    this.render();
+    const next = this.container.querySelector('.workflow-sidebar-card');
+    if (next) next.scrollTop = sidebarScroll;
+    if (typeof window !== 'undefined') window.scrollTo(0, pageScroll);
+    if (focusedId) this.container.querySelector(`#${CSS.escape(focusedId)}`)?.focus?.({ preventScroll: true });
+  }
+
+  renderOptionsPanel() {
+    this.renderOptions();
   }
 
   renderUploadPrompt() {
